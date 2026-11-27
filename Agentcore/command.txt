@@ -1,0 +1,299 @@
+cat > runtime-trust.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [{"Effect": "Allow", "Principal": {"Service": "bedrock-agentcore.amazonaws.com"}, "Action": "sts:AssumeRole"}]
+}
+EOF
+
+aws iam create-role --role-name SamimaiRuntimeRole \
+  --assume-role-policy-document file://runtime-trust.json
+
+cat > runtime-policy.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": "bedrock-agentcore:InvokeGateway", "Resource": "arn:aws:bedrock-agentcore:ap-south-1:651706775874:gateway/*"},
+    {"Effect": "Allow", "Action": "bedrock:ApplyGuardrail", "Resource": "arn:aws:bedrock:ap-south-1:651706775874:guardrail/*"},
+    {"Effect": "Allow", "Action": "bedrock-agentcore:GetResourceApiKey", "Resource": "*"},
+    {"Effect": "Allow", "Action": ["bedrock:Retrieve", "bedrock:RetrieveAndGenerate"], "Resource": "arn:aws:bedrock:ap-south-1:651706775874:knowledge-base/*"},
+    {"Effect": "Allow", "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"], "Resource": "*"}
+  ]
+}
+EOF
+
+aws iam put-role-policy --role-name SamimaiRuntimeRole \
+  --policy-name SamimaiRuntimePolicy --policy-document file://runtime-policy.json
+
+*******************agentcore identity creation******************************
+# Store keys locally
+echo -n "" > private/jev.key
+echo -n "" > private/openai.key
+echo -n "" > private/langsmith.key
+
+aws bedrock-agentcore-control create-api-key-credential-provider \
+  --name samimai-jev --api-key file://private/jev.key --region us-east-1
+
+aws bedrock-agentcore-control create-api-key-credential-provider \
+  --name samimai-openai --api-key file://private/openai.key --region us-east-1
+
+aws bedrock-agentcore-control create-api-key-credential-provider \
+  --name samimai-langsmith --api-key file://private/langsmith.key --region us-east-1
+******************************trust policy****************************************************
+cat > gateway-trust-policy.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowBedrockAgentCoreAssumeRole",
+      "Effect": "Allow",
+      "Principal": { "Service": "bedrock-agentcore.amazonaws.com" },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": { "aws:SourceAccount": "651706775874" },
+        "ArnLike": { "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:651706775874:*" }
+      }
+    }
+  ]
+}
+EOF
+
+aws iam create-role \
+  --role-name SamimaiGatewayRole \
+  --assume-role-policy-document file://gateway-trust-policy.json \
+  --region us-east-1
+
+aws iam update-assume-role-policy \
+  --role-name SamimaiGatewayRole \
+  --policy-document file://gateway-trust-policy.json
+
+
+*******************************************************
+cat > gateway-trust-policy.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowBedrockAgentCoreAssumeRole",
+      "Effect": "Allow",
+      "Principal": { "Service": "bedrock-agentcore.amazonaws.com" },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": { "aws:SourceAccount": "651706775874" },
+        "ArnLike": { "aws:SourceArn": "arn:aws:bedrock-agentcore:us-east-1:651706775874:*" }
+      }
+    }
+  ]
+}
+EOF
+
+aws iam update-assume-role-policy \
+  --role-name SamimaiGatewayRole \
+  --policy-document file://gateway-trust-policy.json
+********************************************************
+aws iam get-role \
+  --role-name SamimaiGatewayRole \
+  --query 'Role.AssumeRolePolicyDocument' \
+  --output json
+**********************lambda invoke**********************************
+cat > gateway-permissions.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "lambda:InvokeFunction",
+      "Resource": "arn:aws:lambda:us-east-1:651706775874:function:samimai-catalog"
+    }
+  ]
+}
+EOF
+
+aws iam put-role-policy \
+  --role-name SamimaiGatewayRole \
+  --policy-name SamimaiGatewayInvokeLambda \
+  --policy-document file://gateway-permissions.json
+******************************agentcore gateway********************************
+
+aws bedrock-agentcore-control create-gateway-target \
+  --gateway-identifier "samimai-tools-jzljza1apw" --name catalog \
+  --credential-provider-configurations '[{"credentialProviderType":"GATEWAY_IAM_ROLE"}]' \
+  --target-configuration '{
+    "mcp": {"lambda": {
+      "lambdaArn": "arn:aws:lambda:us-east-1:651706775874:function:samimai-catalog",
+      "toolSchema": {"inlinePayload": [{
+        "name": "get_product",
+        "description": "Read price and availability for one SKU",
+        "inputSchema": {
+          "type": "object",
+          "required": ["sku"],
+          "properties": {"sku": {"type": "string"}}
+        }
+      }]}
+    }}
+  }' --region us-east-1
+************************************************************
+
+
+aws bedrock-agentcore-control create-gateway \
+  --name samimai-tools --protocol-type MCP --authorizer-type AWS_IAM \
+  --role-arn arn:aws:iam::651706775874:role/SamimaiGatewayRole \
+  --region us-east-1
+*******************************************************
+aws bedrock-agentcore-control create-gateway-target \
+  --gateway-identifier "samimai-tools-jzljza1apw" --name catalog \
+  --credential-provider-configurations '[{"credentialProviderType":"GATEWAY_IAM_ROLE"}]' \
+  --target-configuration '{
+    "mcp": {"lambda": {
+      "lambdaArn": "arn:aws:lambda:us-east-1:651706775874:function:samimai-catalog",
+      "toolSchema": {"inlinePayload": [{
+        "name": "get_product",
+        "description": "Read price and availability for one SKU",
+        "inputSchema": {
+          "type": "object",
+          "required": ["sku"],
+          "properties": {"sku": {"type": "string"}}
+        }
+      }]}
+    }}
+  }' --region us-east-1
+**************************************************************
+cat > runtime-policy.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Effect": "Allow", "Action": "bedrock-agentcore:InvokeGateway", "Resource": "arn:aws:bedrock-agentcore:us-east-1:651706775874:gateway/*"},
+    {"Effect": "Allow", "Action": "bedrock:ApplyGuardrail", "Resource": "arn:aws:bedrock:us-east-1:651706775874:guardrail/*"},
+    {"Effect": "Allow", "Action": "bedrock-agentcore:GetResourceApiKey", "Resource": "*"},
+    {"Effect": "Allow", "Action": ["bedrock:Retrieve", "bedrock:RetrieveAndGenerate"], "Resource": "arn:aws:bedrock:us-east-1:651706775874:knowledge-base/*"},
+    {"Effect": "Allow", "Action": ["logs:CreateLogGroup", "logs:CreateLogStream", "logs:PutLogEvents"], "Resource": "*"}
+  ]
+}
+EOF
+
+aws iam put-role-policy --role-name SamimaiRuntimeRole \
+  --policy-name SamimaiRuntimePolicy --policy-document file://runtime-policy.json
+***********************************************
+curl https://api.typesafe.ai/v1/models -H "Authorization: Bearer <TypeSafe API KEY>"
+*******************************************************************
+
+curl -sS -X POST https://api.typesafe.ai/v1/systemone \
+  -H "Authorization: Bearer $TYPESAFE_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "jev-latest",
+    "state": "What is the price of SKU-CAM10?",
+    "questions": {
+      "intent": {
+        "type": "choice",
+        "instructions": "Classify the shopper message into exactly one category.",
+        "criteria": {
+          "product": "Asking about price, availability, or details of a specific SKU.",
+          "policy": "Asking about returns, shipping, or warranty policy.",
+          "human": "Explicitly asking for a human agent or support case.",
+          "unclear": "None of the above."
+        }
+      }
+    }
+  }' | python3 -m json.tool
+  ******************************************************************
+GUARD_ID=$(aws bedrock create-guardrail \
+  --name samimai-shop \
+  --description "Samimai storefront guardrail" \
+  --blocked-input-messaging "Please rephrase without sensitive personal details." \
+  --blocked-outputs-messaging "I cannot provide a verified answer." \
+  --content-policy-config '{
+    "filtersConfig": [
+      {"type": "PROMPT_ATTACK", "inputStrength": "HIGH", "outputStrength": "NONE"},
+      {"type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "VIOLENCE", "inputStrength": "HIGH", "outputStrength": "HIGH"}
+    ]
+  }' \
+  --sensitive-information-policy-config '{
+    "piiEntitiesConfig": [
+      {"type": "EMAIL", "action": "BLOCK"},
+      {"type": "PHONE", "action": "BLOCK"},
+      {"type": "CREDIT_DEBIT_CARD_NUMBER", "action": "BLOCK"}
+    ]
+  }' \
+  --region us-east-1 \
+  --query 'guardrailId' --output text)
+
+echo "GUARD_ID=$GUARD_ID"
+***************************************************
+GUARD_ID=tbrb8fcjblgq
+*************************************************************
+aws bedrock create-guardrail-version \
+  --guardrail-identifier "$GUARD_ID" \
+  --description "v1 production" \
+  --region us-east-1
+
+GUARD_VERSION="1"
+echo "GUARD_VERSION=$GUARD_VERSION"
+********************************************************
+pip install bedrock-agentcore-starter-toolkit   #old
+
+
+
+npm install -g @aws/agentcore  #new need npm 22
+agentcore --version
+
+
+agentcore configure -e agent.py
+
+
+   
+agentcore invoke '{"prompt": "hello, who are you?"}'
+
+**********corrected*********************************
+******************************************************
+agentcore launch \
+  --env SHOPAGENT_BUILD="shopagent-review-v3" \
+  --env CASE_UI_ENABLED="false" \
+  --env OPENAI_MODEL="gpt-4o-mini" \
+  --env OPENAI_PROVIDER_NAME="samimai-openai" \
+  --env LANGSMITH_PROVIDER_NAME="samimai-langsmith" \
+  --env LANGSMITH_TRACING="true" \
+  --env LANGSMITH_PROJECT="shopagent" \
+  --env ENABLE_JEV="true" \
+  --env JEV_PROVIDER_NAME="samimai-jev" \
+  --env GATEWAY_URL="https://samimai-tools-jzljza1apw.gateway.bedrock-agentcore.us-east-1.amazonaws.com/mcp" \
+  --env GATEWAY_REGION="us-east-1" \
+  --env GATEWAY_CATALOG_TOOL="catalog___get_product" \
+  --env KB_ID="9YZ9OVL59A" \
+  --env GUARD_ID="tbrb8fcjblgq" \
+  --env GUARD_VERSION="1" \
+  --env ENABLE_POSTGRES="true" \
+  --env RUN_DB_SETUP="false" \
+  --env DB_HOST="pg-3e941d76-samim1.b.aivencloud.com" \
+  --env DB_PORT="20371" \
+  --env DB_NAME="defaultdb" \
+  --env DB_USER="avnadmin" \
+  --env DB_PASSWORD=""
+
+***********************for your use to update*********************************************
+aws bedrock-agentcore-control update-agent-runtime \
+  --agent-runtime-id <your-runtime-id> \
+  --environment-variables '{
+    "KB_ID": "9YZ9OVL59A",
+    "GATEWAY_URL": "",
+    "JEV_CLASSIFY_URL": "https://api.typesafe.ai/v1/systemone",
+    "DB_HOST": "",
+    "DB_PORT": "20371",
+    "DB_NAME": "",
+    "DB_USER": "",
+    "DB_PASSWORD": "<aiven-password>",
+    "CATALOG_TABLE": "samimai-public-catalog",
+    "QUOTA_TABLE": "samimai-chat-quota"
+  }' \
+  --region us-east-1
+  ******************cloudfront invalidation*****************
+ aws cloudfront create-invalidation \
+  --distribution-id E1651WRNMW6DYK \
+  --paths "/app.js" "/index.html" "/"
+
+aws cloudfront get-invalidation \
+  --distribution-id E1651WRNMW6DYK \
+  --id I1SC6AB63MNBEPQLCI1TUJ9OWU \
+  --query "Invalidation.Status" \
+  --output text
+
