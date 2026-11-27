@@ -1,0 +1,12 @@
+bedrock-agentcore
+boto3
+botocore
+httpx
+langchain-core
+langchain-openai
+langgraph
+langgraph-checkpoint-postgres
+langsmith
+openai
+psycopg[binary]
+typesafe-sdk
