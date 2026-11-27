@@ -1,0 +1,11 @@
+# Guardrail (KB creation steps omitted, same as original text)
+aws bedrock create-guardrail \
+  --name samimai-shop \
+  --blocked-input-messaging "Please ask without sensitive personal details." \
+  --blocked-outputs-messaging "I cannot provide a verified answer." \
+  --content-policy-config '{"filtersConfig":[{"type":"PROMPT_ATTACK","inputStrength":"HIGH","outputStrength":"NONE"},{"type":"HATE","inputStrength":"HIGH","outputStrength":"HIGH"}]}' \
+  --sensitive-information-policy-config '{"piiEntitiesPolicyConfig":[{"type":"EMAIL","action":"BLOCK"},{"type":"PHONE","action":"BLOCK"},{"type":"CREDIT_DEBIT_CARD_NUMBER","action":"BLOCK"}]}' \
+  --region us-east-1
+
+GUARD_ID=$(aws bedrock list-guardrails --region ap-south-1 --query 'guardrails[?name==`samimai-shop`].id' --output text)
+aws bedrock create-guardrail-version --guardrail-identifier "$GUARD_ID" --description "v1" --region us-east-1
