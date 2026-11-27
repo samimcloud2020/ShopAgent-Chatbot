@@ -1,0 +1,93 @@
+FAQ_BUCKET="samimai-faq-651706775874"
+
+# Create bucket
+aws s3 mb s3://$FAQ_BUCKET --region us-east-1
+
+# Block public access (KB reads via IAM role, never public)
+aws s3api put-public-access-block \
+  --bucket $FAQ_BUCKET \
+  --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true \
+  --region us-east-1
+
+# Create a sample FAQ file locally
+cat > return-policy.txt <<'EOF'
+Samimai Return Policy
+
+Opened headphones cannot be returned unless defective.
+Unopened items may be returned within 14 days of delivery.
+Refunds are processed within 5 business days after inspection.
+EOF
+
+# Upload to the approved/ prefix
+aws s3 cp return-policy.txt s3://$FAQ_BUCKET/approved/return-policy.txt \
+  --content-type "text/plain" \
+  --region us-east-1
+***************************************************************
+cat > kb-trust-policy.json <<'EOF'
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Service": "bedrock.amazonaws.com"
+      },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "aws:SourceAccount": "651706775874"
+        },
+        "ArnLike": {
+          "aws:SourceArn": "arn:aws:bedrock:us-east-1:651706775874:knowledge-base/*"
+        }
+      }
+    }
+  ]
+}
+EOF
+
+aws iam create-role \
+  --role-name SamimaiKBRole \
+  --assume-role-policy-document file://kb-trust-policy.json \
+  --region us-east-1
+*************************************************************
+FAQ_BUCKET="samimai-faq-651706775874"
+
+cat > kb-permissions-policy.json <<EOF
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::${FAQ_BUCKET}/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::${FAQ_BUCKET}"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "bedrock:InvokeModel",
+      "Resource": "arn:aws:bedrock:us-east-1::foundation-model/amazon.titan-embed-text-v2:0"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "aoss:APIAccessAll",
+      "Resource": "arn:aws:aoss:us-east-1:651706775874:collection/*"
+    }
+  ]
+}
+EOF
+
+aws iam put-role-policy \
+  --role-name SamimaiKBRole \
+  --policy-name SamimaiKBAccessPolicy \
+  --policy-document file://kb-permissions-policy.json \
+  --region us-east-1
+******************************************
+aws iam get-role --role-name SamimaiKBRole --region us-east-1
+aws iam list-role-policies --role-name SamimaiKBRole --region us-east-1
+**********************************************
