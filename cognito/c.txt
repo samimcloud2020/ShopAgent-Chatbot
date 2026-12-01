@@ -1,0 +1,110 @@
+export POOL_ID=$(aws cognito-idp create-user-pool \
+  --pool-name samimai-users \
+  --auto-verified-attributes email \
+  --username-attributes email \
+  --policies '{"PasswordPolicy":{"MinimumLength":12,"RequireUppercase":true,"RequireLowercase":true,"RequireNumbers":true,"RequireSymbols":true}}' \
+  --region us-east-1 \
+  --query 'UserPool.Id' --output text)
+
+echo "POOL_ID=$POOL_ID"
+***************************
+POOL_ID=us-east-1_2JtKFnIvT
+************************
+export DOMAIN_PREFIX="samimai-auth-651706775874"
+
+aws cognito-idp create-user-pool-domain \
+  --user-pool-id "$POOL_ID" \
+  --domain "$DOMAIN_PREFIX" \
+  --region us-east-1
+**************************************
+aws cognito-idp create-resource-server \
+  --user-pool-id "$POOL_ID" \
+  --identifier shop \
+  --name "Samimai API" \
+  --scopes ScopeName=chat,ScopeDescription="Use the shop assistant" \
+  --region us-east-1
+*********************************************************
+export CLIENT_ID=$(aws cognito-idp create-user-pool-client \
+  --user-pool-id "$POOL_ID" \
+  --client-name samimai-chat \
+  --no-generate-secret \
+  --allowed-o-auth-flows code \
+  --allowed-o-auth-scopes openid shop/chat \
+  --allowed-o-auth-flows-user-pool-client \
+  --supported-identity-providers COGNITO \
+  --callback-urls 'https://samimai.in/chat/index.html' \
+  --logout-urls 'https://samimai.in/chat/index.html' \
+  --region us-east-1 \
+  --query 'UserPoolClient.ClientId' --output text)
+
+echo "CLIENT_ID=$CLIENT_ID"
+******************************************************
+aws cognito-idp create-group \
+  --user-pool-id "$POOL_ID" \
+  --group-name SupportReviewers \
+  --region us-east-1
+****************************************************
+aws cognito-idp admin-add-user-to-group \
+  --user-pool-id "$POOL_ID" \
+  --username "samim1000@gmail.com" \
+  --group-name SupportReviewers \
+  --region us-east-1
+*********************************************
+aws cognito-idp admin-create-user \
+  --user-pool-id us-east-1_2JtKFnIvT \
+  --username "staff@samimai.in" \
+  --user-attributes Name=email,Value="staff@samimai.in" Name=email_verified,Value=true \
+  --message-action SUPPRESS \
+  --region us-east-1
+***********************************
+aws cognito-idp admin-add-user-to-group \
+  --user-pool-id us-east-1_2JtKFnIvT \
+  --username "staff@samimai.in" \
+  --group-name SupportReviewers \
+  --region us-east-1
+******************************************
+aws cognito-idp admin-set-user-password \
+  --user-pool-id us-east-1_2JtKFnIvT \
+  --username "staff@samimai.in" \
+  --password 'Oscp123456*#@$' \
+  --permanent \
+  --region us-east-1
+***************************************
+export API_ID=$(aws apigatewayv2 create-api \
+  --name samimai-chat \
+  --protocol-type HTTP \
+  --cors-configuration '{"AllowOrigins":["https://samimai.in"],"AllowMethods":["GET","POST"],"AllowHeaders":["authorization","content-type"]}' \
+  --region us-east-1 \
+  --query 'ApiId' --output text)
+
+echo "API_ID=$API_ID"
+********************************************
+export AUTH_ID=$(aws apigatewayv2 create-authorizer \
+  --api-id "$API_ID" \
+  --name shoppers \
+  --authorizer-type JWT \
+  --identity-source '$request.header.Authorization' \
+  --jwt-configuration "Audience=725aual3tt2jvqo8g141lu0878,Issuer=https://cognito-idp.us-east-1.amazonaws.com/us-east-1_2JtKFnIvT" \
+  --region us-east-1 \
+  --query 'AuthorizerId' --output text)
+
+echo "AUTH_ID=$AUTH_ID"
+***************************************
+export INGRESS_ARN=$(aws lambda get-function \
+  --function-name samimai-chat-ingress \
+  --region us-east-1 \
+  --query 'Configuration.FunctionArn' --output text)
+
+echo "INGRESS_ARN=$INGRESS_ARN"
+
+export INT_ID=$(aws apigatewayv2 create-integration \
+  --api-id "$API_ID" \
+  --integration-type AWS_PROXY \
+  --integration-uri "$INGRESS_ARN" \
+  --payload-format-version 2.0 \
+  --timeout-in-millis 28000 \
+  --region us-east-1 \
+  --query 'IntegrationId' --output text)
+
+echo "INT_ID=$INT_ID"
+************************************\
