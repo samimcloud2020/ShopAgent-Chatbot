@@ -1,0 +1,27 @@
+python3 - <<'EOF'
+import psycopg
+
+conninfo = "postgresql://user:password@pg-3e941d76-samim1.b.aivencloud.com:20371/defaultdb?sslmode=require"
+
+with psycopg.connect(conninfo, autocommit=True) as conn:
+    with conn.cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS shop_cases (
+                case_id TEXT PRIMARY KEY,
+                shopper_sub TEXT,
+                status TEXT,
+                message TEXT,
+                thread_id TEXT
+            );
+        """)
+        cur.execute("ALTER TABLE shop_cases ADD COLUMN IF NOT EXISTS thread_id TEXT;")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_shop_cases_thread_id ON shop_cases (thread_id);")
+        cur.execute("""
+            SELECT column_name, data_type
+            FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'shop_cases'
+            ORDER BY ordinal_position;
+        """)
+        print("shop_cases columns:", cur.fetchall())
+EOF
+******************************************************************
