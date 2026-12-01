@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Samimai — Chat</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e222b;
+      --text: #e6e8ee;
+      --muted: #9aa3b2;
+      --accent: #6c8cff;
+      --danger: #ff6b6b;
+      --ok: #3ddc97;
+      --border: #2a2f3a;
+      --radius: 10px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+    header h1 { font-size: 16px; margin: 0; letter-spacing: .3px; }
+    header .who { font-size: 12px; color: var(--muted); }
+    header button {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    header button:hover { color: var(--text); border-color: var(--accent); }
+
+    nav.tabs {
+      display: flex;
+      gap: 4px;
+      padding: 10px 18px 0;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }
+    nav.tabs button {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      border-bottom: 2px solid transparent;
+      padding: 8px 12px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    nav.tabs button.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+    nav.tabs button[hidden] { display: none; }
+
+    main { flex: 1; overflow: hidden; display: flex; }
+    section.view { flex: 1; display: none; flex-direction: column; padding: 16px 18px; overflow: auto; }
+    section.view.active { display: flex; }
+
+    #chat-log {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-bottom: 12px;
+    }
+    .msg {
+      max-width: 72%;
+      padding: 10px 12px;
+      border-radius: var(--radius);
+      font-size: 14px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg.user { align-self: flex-end; background: var(--accent); color: #0b0d11; }
+    .msg.bot { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); }
+    .msg.sys { align-self: center; background: transparent; color: var(--muted); font-size: 12px; }
+    .composer { display: flex; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+    .composer input {
+      flex: 1;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+      outline: none;
+    }
+    .composer input:focus { border-color: var(--accent); }
+    .composer button {
+      background: var(--accent);
+      color: #0b0d11;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+    }
+    .composer button:disabled { opacity: .5; cursor: not-allowed; }
+
+    .list { display: flex; flex-direction: column; gap: 10px; }
+    .card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .card .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .card .title { font-weight: 600; font-size: 14px; }
+    .card .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .card .body { font-size: 13px; margin-top: 8px; color: var(--text); white-space: pre-wrap; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      text-transform: lowercase;
+    }
+    .badge.pending { color: #ffcf6b; border-color: #5a4a1f; }
+    .badge.approved { color: var(--ok); border-color: #1f5a3d; }
+    .badge.declined { color: var(--danger); border-color: #5a1f1f; }
+
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+    .actions button {
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13px;
+    }
+    .actions button.approve { border-color: #1f5a3d; color: var(--ok); }
+    .actions button.decline { border-color: #5a1f1f; color: var(--danger); }
+    .actions button:disabled { opacity: .45; cursor: not-allowed; }
+
+    .empty { color: var(--muted); font-size: 13px; padding: 20px 0; text-align: center; }
+    .error { color: var(--danger); font-size: 13px; padding: 10px 18px; background: rgba(255, 107, 107, 0.08); border-bottom: 1px solid rgba(255, 107, 107, 0.25); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Samimai</h1>
+      <div class="who" id="who">signing in…</div>
+    </div>
+    <button id="signout" class="hidden">Sign out</button>
+  </header>
+
+  <nav class="tabs" id="tabs" hidden>
+    <button data-tab="chat" class="active">Chat</button>
+    <button data-tab="cases">My cases</button>
+    <button data-tab="review" id="tab-review" hidden>Reviewer inbox</button>
+  </nav>
+
+  <main>
+    <section class="view active" id="view-chat">
+      <div id="chat-log"></div>
+      <form class="composer" id="chat-form">
+        <input id="chat-input" type="text" placeholder="Ask about a product, a policy, or request human support…" autocomplete="off" disabled />
+        <button id="chat-send" type="submit" disabled>Send</button>
+      </form>
+      <div class="error hidden" id="chat-error"></div>
+    </section>
+
+    <section class="view" id="view-cases">
+      <div class="list" id="cases-list"></div>
+    </section>
+
+    <section class="view" id="view-review">
+      <div class="list" id="review-list"></div>
+    </section>
+  </main>
+
+  <script src="/chat/app.js" defer></script>
+</body>
+</html>
