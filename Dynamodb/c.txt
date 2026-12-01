@@ -20,3 +20,18 @@ aws dynamodb put-item --table-name samimai-public-catalog \
   --region us-east-1
 
 ***********************************************************************************
+ samimai-chat-quota 
+
+pk (String)                                       count
+
+94d844c8-a051-709a-19e9-b7da6660609a#2026-11-25
+13
+******************************************************************************
+samimai-chat-tasks 
+
+
+task_id (String)
+*************************************************************************
+samimai-public-catalog
+sku (String)  available   price_paise
+	
