@@ -1,0 +1,27 @@
+aws bedrock-agentcore-control create-gateway \
+  --name samimai-tools --protocol-type MCP --authorizer-type AWS_IAM \
+  --role-arn arn:aws:iam::651706775874:role/SamimaiGatewayRole \
+  --region us-east-1
+
+GATEWAY_ID=$(aws bedrock-agentcore-control list-gateways --region us-east-1 \
+  --query 'gateways[?name==`samimai-tools`].gatewayIdentifier' --output text)
+
+CATALOG_FUNCTION_ARN="arn:aws:lambda:ap-south-1:651706775874:function:samimai-catalog"
+
+aws bedrock-agentcore-control create-gateway-target \
+  --gateway-identifier "$GATEWAY_ID" --name catalog \
+  --credential-provider-configurations '[{"credentialProviderType":"GATEWAY_IAM_ROLE"}]' \
+  --target-configuration "{
+    \"mcp\": {\"lambda\": {
+      \"lambdaArn\": \"$CATALOG_FUNCTION_ARN\",
+      \"toolSchema\": {\"inlinePayload\": [{
+        \"name\": \"get_product\",
+        \"description\": \"Read price and availability for one SKU\",
+        \"inputSchema\": {
+          \"type\": \"object\",
+          \"required\": [\"sku\"],
+          \"properties\": {\"sku\": {\"type\": \"string\"}}
+        }
+      }]}
+    }}
+  }" --region us-east-1
