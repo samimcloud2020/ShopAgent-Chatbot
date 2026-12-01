@@ -1,2 +1,2 @@
 ## ShopAgent
-![Alt text] (shoppingAgent.png)
+![Alt text](images/example.png)
